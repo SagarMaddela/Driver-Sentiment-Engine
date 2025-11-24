@@ -1,0 +1,88 @@
+import UserModel from "../models/User.model.js";
+import jwt from "jsonwebtoken";
+import bcrypt from "bcrypt";
+import dotenv from 'dotenv'
+dotenv.config()
+export async function signup(req, res) {
+  try {
+    const { name, email, password, role } = req.body;
+    if (!name || !email || !password) {
+      return res.status(400).json({ message: "All fields are required" });
+    }
+    const userExists = await UserModel.findOne({ email: email.toLowerCase() });
+    if (userExists) {
+      return res.status(400).json({ message: "User already exists" });
+    }
+    const hashedPassword = await bcrypt.hash(password, 10);
+    const user = await UserModel.create({
+      name,
+      email: email.toLowerCase(),
+      password: hashedPassword,
+      role: role || "User",
+    });
+    const token = jwt.sign(
+      { id: user._id, name: user.name, role: user.role },
+      process.env.JWT_SECRET,
+      { expiresIn: "7d" }
+    );
+    res.cookie("token", token, {
+      httpOnly: true,
+      secure: false,
+      sameSite: "lax",
+    });
+    res.status(201).json({
+      message: "Signup successful",
+      user: {
+        id: user._id,
+        name: user.name,
+        email: user.email,
+        role: user.role
+      },
+      token
+    });
+
+  } catch (error) {
+    console.error("Signup error:", error);
+    res.status(500).json({ message: "Internal server error" });
+  }
+}
+export async function signin(req, res) {
+    try {
+      const { email, password } = req.body;
+      if (!email || !password) {
+        return res.status(400).json({ message: "All fields are required" });
+      }
+      const user = await UserModel.findOne({ email: email.toLowerCase() });
+      if (!user) {
+        return res.status(400).json({ message: "Invalid email or password" });
+      }
+      const isMatch = await bcrypt.compare(password, user.password);
+      if (!isMatch) {
+        return res.status(400).json({ message: "Invalid email or password" });
+      }
+      const token = jwt.sign(
+        { id: user._id, name: user.name, role: user.role },
+        process.env.JWT_SECRET,
+        { expiresIn: "7d" }
+      );
+      res.cookie("token", token, {
+        httpOnly: true,
+        secure: false,  
+        sameSite: "lax",
+      });
+      return res.status(200).json({
+        message: "Login successful",
+        user: {
+          id: user._id,
+          name: user.name,
+          email: user.email,
+          role: user.role
+        },
+        token
+      });
+  
+    } catch (error) {
+      console.error("Signin error:", error);
+      res.status(500).json({ message: "Internal server error" });
+    }
+  }
